@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  tests-unitaires:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, windows-latest ]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: 'maven'
+      - name: Tests unitaires
+        run: ./mvnw -B test
+
+  tests-integration:
+    runs-on: ubuntu-latest
+    needs: tests-unitaires
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: mediatheque
+          POSTGRES_USER: mediatheque
+          POSTGRES_PASSWORD: mediatheque
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: 'maven'
+      - name: Tests d'intégration
+        env:
+          MEDIATHEQUE_DB_URL: jdbc:postgresql://localhost:5432/mediatheque
+          MEDIATHEQUE_DB_USER: mediatheque
+          MEDIATHEQUE_DB_PASSWORD: mediatheque
+        run: ./mvnw -B verify -DskipUTs
+
+  securite:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Scan des dépendances avec Trivy
+        uses: aquasecurity/trivy-action@1f0aa582c8c8f5f7639610d6d38baddfea4fdcee
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          severity: 'HIGH,CRITICAL'
+          exit-code: '1'
